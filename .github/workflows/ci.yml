@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: nix flake check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v32.1.1
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            accept-flake-config = true
+
+      - name: Check repository flake
+        run: nix flake check --keep-going --print-build-logs
+
+      - name: Evaluate repository flake for every system
+        run: nix flake check --all-systems --no-build --print-build-logs
+
+      - name: Check starter flake
+        working-directory: templates/default
+        run: nix flake check --keep-going --print-build-logs
+
+      - name: Evaluate starter flake for every system
+        working-directory: templates/default
+        run: nix flake check --all-systems --no-build --print-build-logs
+
+      - name: Test template installation
+        run: |
+          test_dir="$(mktemp -d)"
+          cd "$test_dir"
+          nix flake init -t "path:${{ github.workspace }}#default"
+          nix flake check --no-build --print-build-logs
