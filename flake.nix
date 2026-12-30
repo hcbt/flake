@@ -120,8 +120,6 @@
             };
             markdownlint-cli2 = {
               enable = true;
-              excludes = [ "^tests/fixtures/" ];
-              settings.configuration.config.MD013 = false;
             };
             typos.enable = true;
           };
