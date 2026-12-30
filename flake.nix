@@ -14,7 +14,7 @@
   };
 
   outputs =
-    {
+    inputs@{
       self,
       nixpkgs,
       treefmt-nix,
@@ -22,108 +22,51 @@
       ...
     }:
     let
-      forAllSystems =
-        function:
-        nixpkgs.lib.genAttrs [
-          "x86_64-linux"
-          "aarch64-linux"
-          "aarch64-darwin"
-        ] (system: function nixpkgs.legacyPackages.${system});
+      # The starter is the single definition of the formatter, hooks, dev
+      # shell, package, and checks. This repository runs the same code with its
+      # own `self`, so the template cannot drift from what is tested here.
+      starter = import ./templates/default/flake.nix;
+      starterOutputs = starter.outputs inputs;
     in
-    {
+    starterOutputs
+    // {
       templates.default = {
         path = ./templates/default;
         description = "A generic Nix flake with formatting, development tools, and checks";
         welcomeText = ''
           # Generic Nix flake
 
-          Edit `flake.nix` to add your package, change the supported systems,
-          or adjust the development tools and checks.
+          A placeholder program lives in `nix/package.nix`; replace it with
+          your project's package. `flake.nix` holds the development tools,
+          hooks, and checks.
 
           Useful commands:
-          - `nix develop` - enter the development shell
+          - `nix develop` - enter the development shell and install the hooks
+          - `nix build` - build the package
+          - `nix run` - run the package
           - `nix fmt` - format the project
           - `nix flake check` - run the checks
         '';
       };
 
-      formatter = forAllSystems (
-        pkgs:
-        (treefmt-nix.lib.evalModule pkgs {
-          projectRootFile = "flake.nix";
-          programs.nixfmt.enable = true;
-          programs.prettier.enable = true;
-          settings.formatter.prettier.excludes = [
-            "flake.lock"
-            "templates/default/flake.lock"
-          ];
-        }).config.build.wrapper
-      );
-
-      devShells = forAllSystems (pkgs: {
-        default = pkgs.mkShell {
-          nativeBuildInputs = [
-            (treefmt-nix.lib.evalModule pkgs {
-              projectRootFile = "flake.nix";
-              programs.nixfmt.enable = true;
-              programs.prettier.enable = true;
-              settings.formatter.prettier.excludes = [
-                "flake.lock"
-                "templates/default/flake.lock"
-              ];
-            }).config.build.wrapper
-          ];
-          buildInputs = with pkgs; [
-            actionlint
-            deadnix
-            git
-            markdownlint-cli2
-            prek
-            statix
-            typos
-            yamllint
-          ];
-        };
-      });
-
-      checks = forAllSystems (pkgs: {
-        eval-template = import ./tests/eval-template.nix { inherit pkgs self; };
-        eval-starter = import ./tests/eval-starter.nix {
-          inherit
-            pkgs
-            self
-            nixpkgs
-            treefmt-nix
-            git-hooks
-            ;
-        };
-        treefmt =
-          (treefmt-nix.lib.evalModule pkgs {
-            projectRootFile = "flake.nix";
-            programs.nixfmt.enable = true;
-            programs.prettier.enable = true;
-            settings.formatter.prettier.excludes = [
-              "flake.lock"
-              "templates/default/flake.lock"
-            ];
-          }).config.build.check
-            self;
-        pre-commit = git-hooks.lib.${pkgs.stdenv.hostPlatform.system}.run {
-          src = ./.;
-          hooks = {
-            statix.enable = true;
-            deadnix.enable = true;
-            actionlint.enable = true;
-            yamllint = {
-              enable = true;
-              settings.preset = "relaxed";
-            };
-            markdownlint-cli2 = {
-              enable = true;
-            };
-            typos.enable = true;
+      checks = nixpkgs.lib.mapAttrs (
+        system: checks:
+        checks
+        // {
+          eval-template = import ./tests/eval-template.nix {
+            pkgs = nixpkgs.legacyPackages.${system};
+            inherit self;
           };
-        };
-      });
+          eval-starter = import ./tests/eval-starter.nix {
+            pkgs = nixpkgs.legacyPackages.${system};
+            inherit
+              self
+              nixpkgs
+              treefmt-nix
+              git-hooks
+              ;
+          };
+        }
+      ) starterOutputs.checks;
     };
 }

@@ -16,8 +16,14 @@ concurrency:
 
 jobs:
   check:
-    name: nix flake check
-    runs-on: ubuntu-latest
+    name: nix flake check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
     steps:
       - uses: actions/checkout@v7
 
@@ -47,3 +53,5 @@ jobs:
           cd "$test_dir"
           nix flake init -t "path:${{ github.workspace }}#default"
           nix flake check --no-build --print-build-logs
+          nix build --no-link --print-build-logs .#default
+          nix run --print-build-logs .#default

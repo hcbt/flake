@@ -15,6 +15,10 @@ assert lib.assertMsg (
     ".gitignore"
     "flake.lock"
     "flake.nix"
+    "nix"
   ]
 ) "the template must contain only its starter files";
+assert lib.assertMsg (builtins.pathExists (
+  template.path + "/nix/package.nix"
+)) "the template must ship a package definition";
 pkgs.runCommand "eval-template-ok" { } "touch $out"
